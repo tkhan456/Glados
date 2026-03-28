@@ -22,13 +22,17 @@ actions:
       task_name: doorbell_glados
       instructions: >-
         In 2 sentences max, describe the person in this image as GLaDOS from
-        Portal — dry, condescending, and darkly funny.
+        Portal — dry, condescending/insulting, and darkly funny.
       attachments:
         media_content_id: media-source://media_source/local/tmp/snapshot-doorbell.jpg
         media_content_type: image/jpeg
       entity_id: ai_task.google_ai_task
     response_variable: glados_response
     action: ai_task.generate_data
+  - action: rest_command.get_tts_url
+    data:
+      message: "{{ glados_response.data }}"
+    response_variable: tts_url_response
   - parallel:
       - data:
           title: Someone's at the Door
@@ -36,24 +40,20 @@ actions:
           data:
             image: /media/local/tmp/snapshot-doorbell.jpg
         action: notify.mobile_app_phone1
-      - target:
-          entity_id: tts.piper
-        data:
-          cache: false
-          media_player_entity_id: media_player.doorbell_speaker
-          message: "{{ glados_response.data }}"
-          options:
-            voice: en_US-glados-medium
-            preferred_format: mp3
-        action: tts.speak
-        enabled: true
       - data:
           title: Someone's at the Door
           message: "{{ glados_response.data }}"
           data:
             image: /media/local/tmp/snapshot-doorbell.jpg
         action: notify.mobile_app_phone2
-        enabled: false
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.doorbell_speaker
+        data:
+          media:
+            media_content_id: "{{ (tts_url_response.content).url }}"
+            media_content_type: music
+            metadata: {}
       - if:
           - condition: time
             after: "07:00:00"
@@ -63,11 +63,9 @@ actions:
               entity_id: tts.piper
             data:
               cache: false
-              media_player_entity_id: media_player.media_room_homepod
+              media_player_entity_id: media_player.indoor_speaker
               message: "{{ glados_response.data }}"
               options:
                 voice: en_US-glados-medium
                 preferred_format: mp3
             action: tts.speak
-            enabled: false
-        enabled: true
