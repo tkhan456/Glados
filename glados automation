@@ -1,0 +1,73 @@
+alias: "Doorbell: GLaDOS Person Announcement V2"
+description: >-
+  When a person is detected at the doorbell, send a GLaDOS-narrated notification
+  and make a TTS announcement.
+triggers:
+  - entity_id: binary_sensor.doorbell_person_detected
+    to: "on"
+    trigger: state
+conditions:
+  - condition: template
+    value_template: >-
+      {{ (as_timestamp(now()) -
+      as_timestamp(state_attr('automation.doorbell_glados_person_announcement',
+      'last_triggered') | default(0))) > 180 }}
+actions:
+  - target:
+      entity_id: camera.doorbell_high_resolution_channel
+    data:
+      filename: /media/tmp/snapshot-doorbell.jpg
+    action: camera.snapshot
+  - data:
+      task_name: doorbell_glados
+      instructions: >-
+        In 2 sentences max, describe the person in this image as GLaDOS from
+        Portal — dry, condescending, and darkly funny.
+      attachments:
+        media_content_id: media-source://media_source/local/tmp/snapshot-doorbell.jpg
+        media_content_type: image/jpeg
+      entity_id: ai_task.google_ai_task
+    response_variable: glados_response
+    action: ai_task.generate_data
+  - parallel:
+      - data:
+          title: Someone's at the Door
+          message: "{{ glados_response.data }}"
+          data:
+            image: /media/local/tmp/snapshot-doorbell.jpg
+        action: notify.mobile_app_phone1
+      - target:
+          entity_id: tts.piper
+        data:
+          cache: false
+          media_player_entity_id: media_player.doorbell_speaker
+          message: "{{ glados_response.data }}"
+          options:
+            voice: en_US-glados-medium
+            preferred_format: mp3
+        action: tts.speak
+        enabled: true
+      - data:
+          title: Someone's at the Door
+          message: "{{ glados_response.data }}"
+          data:
+            image: /media/local/tmp/snapshot-doorbell.jpg
+        action: notify.mobile_app_phone2
+        enabled: false
+      - if:
+          - condition: time
+            after: "07:00:00"
+            before: "21:00:00"
+        then:
+          - target:
+              entity_id: tts.piper
+            data:
+              cache: false
+              media_player_entity_id: media_player.media_room_homepod
+              message: "{{ glados_response.data }}"
+              options:
+                voice: en_US-glados-medium
+                preferred_format: mp3
+            action: tts.speak
+            enabled: false
+        enabled: true
